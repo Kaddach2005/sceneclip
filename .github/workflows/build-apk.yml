@@ -100,6 +100,31 @@ jobs:
                   print('no patch needed',p)
           PY
 
+      - name: Force compileSdk 36 for all Android subprojects (plugins)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/force-sdk.gradle <<'GR'
+          allprojects {
+              afterEvaluate { project ->
+                  def androidExt = project.extensions.findByName("android")
+                  if (androidExt != null) {
+                      try {
+                          androidExt.compileSdk = 36
+                      } catch (Throwable ignored) {
+                          try { androidExt.compileSdkVersion 36 } catch (Throwable ignored2) { }
+                      }
+                      try {
+                          if (androidExt.defaultConfig != null) {
+                              androidExt.defaultConfig.targetSdk = 36
+                          }
+                      } catch (Throwable ignored) { }
+                  }
+              }
+          }
+          GR
+          echo "== init script =="
+          cat ~/.gradle/init.d/force-sdk.gradle
+
 
 
 
