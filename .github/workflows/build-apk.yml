@@ -65,7 +65,7 @@ jobs:
 
       - name: Patch Android build for flutter_local_notifications
         run: |
-          # Enable core library desugaring if needed (required by some flutter_local_notifications versions)
+          # Enable core library desugaring if needed (required by flutter_local_notifications)
           python3 - <<'PY'
           import os
           for p in ['android/app/build.gradle.kts','android/app/build.gradle']:
@@ -73,20 +73,23 @@ jobs:
               s=open(p).read()
               changed=False
               is_kts=p.endswith('.kts')
-              if 'desugar_jdk_libs' not in s and 'dependencies {' in s:
-                  dep = '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")' if is_kts else "    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'"
-                  s=s.replace('dependencies {', 'dependencies {\n'+dep, 1)
+              if 'desugar_jdk_libs' not in s:
+                  dep = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")' if is_kts else "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'"
+                  # Append a dependencies block at end (Gradle merges them) to avoid hitting buildscript dependencies.
+                  s = s + f"\n\ndependencies {{\n    {dep}\n}}\n"
                   changed=True
-              if 'coreLibraryDesugaringEnabled' not in s and 'compileOptions {' in s:
-                  flag = '        isCoreLibraryDesugaringEnabled = true' if is_kts else '        coreLibraryDesugaringEnabled true'
-                  s=s.replace('compileOptions {', 'compileOptions {\n'+flag, 1)
-                  changed=True
+              if 'coreLibraryDesugaringEnabled' not in s:
+                  flag = 'isCoreLibraryDesugaringEnabled = true' if is_kts else 'coreLibraryDesugaringEnabled true'
+                  if 'compileOptions {' in s:
+                      s=s.replace('compileOptions {', 'compileOptions {\n        '+flag, 1)
+                      changed=True
               if changed:
                   open(p,'w').write(s)
                   print('patched',p)
               else:
                   print('no patch needed',p)
           PY
+
 
 
       - name: Get dependencies
