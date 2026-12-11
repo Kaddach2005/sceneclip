@@ -114,7 +114,7 @@ class _EditorScreenState extends State<EditorScreen> {
         first = parts.sublist(0, mid).join(' ');
         second = parts.sublist(mid).join(' ');
       } else {
-        final mid = (text.length / 2).clamp(1, text.length - 1);
+        final mid = (text.length ~/ 2).clamp(1, (text.length - 1).clamp(1, text.length)).toInt();
         first = text.substring(0, mid).trim();
         second = text.substring(mid).trim();
       }

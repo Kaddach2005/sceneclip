@@ -54,7 +54,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
       _job = JobState(
         projectId: p.id,
         status: 'running',
-        progress: resumeFrom.clamp(0, 99),
+        progress: resumeFrom.clamp(0, 99).toInt(),
         message: 'mock',
       );
     });
@@ -66,7 +66,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
         return;
       }
       final current = _job?.progress ?? 0;
-      final next = (current + 7).clamp(0, 100);
+      final next = (current + 7).clamp(0, 100).toInt();
       final done = next >= 100;
       final job = JobState(
         projectId: p.id,
