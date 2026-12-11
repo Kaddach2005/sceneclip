@@ -1,0 +1,108 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Flutter version
+        run: flutter --version
+
+      - name: Ensure Android scaffold
+        run: |
+          if [ ! -d android ]; then
+            echo "No android/ folder, generating scaffold..."
+            TMPDIR=$(mktemp -d)
+            cp -r . "$TMPDIR/src"
+            flutter create --project-name sceneclip --org com.sceneclip --platforms=android "$TMPDIR/scaffold"
+            # Copy generated android scaffold into repo
+            cp -r "$TMPDIR/scaffold/android" ./android
+            # Keep our source of truth
+            cp "$TMPDIR/src/pubspec.yaml" ./pubspec.yaml
+            rm -rf ./lib ./assets
+            cp -r "$TMPDIR/src/lib" ./lib
+            cp -r "$TMPDIR/src/assets" ./assets
+            # Merge .gitignore (keep ours)
+            if [ -f "$TMPDIR/src/.gitignore" ]; then cp "$TMPDIR/src/.gitignore" ./.gitignore; fi
+          else
+            echo "android/ exists"
+          fi
+
+      - name: Patch AndroidManifest permissions
+        run: |
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          if [ -f "$MANIFEST" ]; then
+            grep -q 'POST_NOTIFICATIONS' "$MANIFEST" || sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application|' "$MANIFEST"
+            grep -q 'INTERNET' "$MANIFEST" || sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <application|' "$MANIFEST"
+            echo "== manifest perms =="
+            grep "uses-permission" "$MANIFEST" || true
+          else
+            echo "Manifest not found at $MANIFEST"
+            exit 1
+          fi
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Analyze (non-fatal)
+        run: flutter analyze || true
+
+      - name: Build debug APK
+        run: flutter build apk --debug
+
+      - name: Show APK
+        run: ls -lh build/app/outputs/flutter-apk/
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sceneclip-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+
+      - name: Publish GitHub Release (latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="latest"
+          APK="build/app/outputs/flutter-apk/app-debug.apk"
+          NOTES="Automated debug APK build from ${GITHUB_SHA}. Download app-debug.apk below."
+          # Recreate release so the tag points to latest commit and asset is fresh.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Deleting old release $TAG"
+            gh release delete "$TAG" -y --cleanup-tag || true
+          fi
+          # If tag still exists remotely, delete it
+          git push origin ":refs/tags/$TAG" 2>/dev/null || true
+          gh release create "$TAG" "$APK" --title "SceneClip MVP (latest debug APK)" --notes "$NOTES" --target "${GITHUB_SHA}" 
+
+      - name: Print download URL
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "=== DOWNLOAD URL ==="
+          gh release view latest --json url --jq '.url'
+          echo "=== DIRECT APK URL ==="
+          echo "https://github.com/${GITHUB_REPOSITORY}/releases/download/latest/app-debug.apk"
